@@ -10,6 +10,40 @@ asect  0x00
 ldi r0, a
 ld r0, r0
 
+if
+	ldi r1, 0
+	cmp r0, r1
+is eq
+	ldi r0, x
+	ld r0, r0
+	neg r0
+else
+	if
+		ldi r1, 1
+		cmp r0, r1
+	is eq
+		ldi r0, x
+		ld r0, r0
+		
+		ldi r1, y
+		ld r1, r1
+		
+		add r1, r0
+	else
+		if
+			ldi r1, 2
+			cmp r0, r1
+		is eq
+			ldi r0, z
+			ld r0, r0
+			
+			ldi r1, y
+			ld r1, r1
+			
+			sub r1, r0
+		fi
+	fi
+fi
 
 
 # =================================
@@ -28,7 +62,7 @@ ld r0, r0
 # ---------------------------------------------------------------------
 
 INPUTS>
-a:    dc -18   # replace these three numbers
+a:    dc 2   # replace these three numbers
 x:    dc 5     # by your choice of integers
 y:    dc 3     #  for testing purposes
 z:    dc 7
