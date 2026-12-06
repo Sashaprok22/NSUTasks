@@ -1,71 +1,123 @@
+#pragma GCC optimize("O3")
+
 #include <stdio.h>
-#include <stdlib.h>
+#include <stdint.h>
 #include <inttypes.h>
+#include <immintrin.h>
 
 #define MAX_ELEMENTS 64
 
-typedef struct Element_s {
-    uint32_t key;
-    uint32_t value;
-} Element;
-
-uint32_t xorwow(uint32_t state[5]) {
-/* Algorithm "xorwow" from p. 5 of Marsaglia, "Xorshift RNGs" */
+static inline uint32_t xorwow(uint32_t state[5]) {
     uint32_t s, t = state[3];
     t ^= t >> 2;
     t ^= t << 1;
-    state[3] = state[2]; state[2] = state[1]; state[1] = s = state[0];
+    state[3] = state[2];
+    state[2] = state[1];
+    state[1] = s = state[0];
     t ^= s;
     t ^= s << 4;
     state[0] = t;
     return t + (state[4] += 362437);
 }
 
-void sortArrayByKeys(Element **arr, int size) {
-    for (int i = 1; i < size; ++i) {
-        Element *temp = arr[i];
-        uint32_t key = temp->key;
+static void scalar_insertion(uint64_t *a, int n) {
+    for (int i = 1; i < n; ++i) {
+        uint64_t x = a[i];
         int j = i;
-
-        while (j > 0 && arr[j - 1]->key > key) {
-            arr[j] = arr[j - 1];
+        while (j > 0 && a[j - 1] > x) {
+            a[j] = a[j - 1];
             --j;
         }
-
-        arr[j] = temp;
+        a[j] = x;
     }
 }
 
-int main() {
+__attribute__((target("avx2")))
+static void avx2_bitonic_sort(uint64_t *a, int n) {
+    for (int k = 2; k <= n; k <<= 1) {
+        for (int j = k >> 1; j > 0; j >>= 1) {
+            if (j >= 4) {
+                for (int base = 0; base < n; base += 2 * j) {
+                    int ascending = !(base & k);
+                    for (int p = base; p < base + j; p += 4) {
+                        __m256i x = _mm256_loadu_si256((const __m256i *)(const void *)(a + p));
+                        __m256i y = _mm256_loadu_si256((const __m256i *)(const void *)(a + p + j));
+                        __m256i gt = _mm256_cmpgt_epi64(x, y);
+                        __m256i lo = _mm256_blendv_epi8(x, y, gt);
+                        __m256i hi = _mm256_blendv_epi8(y, x, gt);
+                        if (ascending) {
+                            _mm256_storeu_si256((__m256i *)(void *)(a + p), lo);
+                            _mm256_storeu_si256((__m256i *)(void *)(a + p + j), hi);
+                        } else {
+                            _mm256_storeu_si256((__m256i *)(void *)(a + p), hi);
+                            _mm256_storeu_si256((__m256i *)(void *)(a + p + j), lo);
+                        }
+                    }
+                }
+            } else {
+                for (int base = 0; base < n; base += 4) {
+                    __m256i x = _mm256_loadu_si256((const __m256i *)(const void *)(a + base));
+                    __m256i y = (j == 2)
+                        ? _mm256_permute4x64_epi64(x, 0x4e)
+                        : _mm256_permute4x64_epi64(x, 0xb1);
+                    __m256i gt = _mm256_cmpgt_epi64(x, y);
+                    __m256i lo = _mm256_blendv_epi8(x, y, gt);
+                    __m256i hi = _mm256_blendv_epi8(y, x, gt);
+                    __m256i z;
+                    if (j == 2) {
+                        z = (base & k)
+                            ? _mm256_blend_epi32(lo, hi, 0x0f)
+                            : _mm256_blend_epi32(lo, hi, 0xf0);
+                    } else if (k == 2) {
+                        z = _mm256_blend_epi32(lo, hi, 0x3c);
+                    } else {
+                        z = (base & k)
+                            ? _mm256_blend_epi32(lo, hi, 0x33)
+                            : _mm256_blend_epi32(lo, hi, 0xcc);
+                    }
+                    _mm256_storeu_si256((__m256i *)(void *)(a + base), z);
+                }
+            }
+        }
+    }
+}
+
+int main(void) {
     freopen("input.txt", "r", stdin);
     freopen("output.txt", "w", stdout);
 
-    Element *arr[MAX_ELEMENTS];
-    for (int i = 0; i < MAX_ELEMENTS; ++i) arr[i] = (Element*)malloc(sizeof(Element));
+    int Q;
+    scanf("%d", &Q);
 
-    int testsCount;
-    scanf("%d", &testsCount);
-
-    for (int test = 0; test < testsCount; ++test) {
-        int arrSize, rounds;
-        scanf("%d %d", &arrSize, &rounds);
+    for (int tc = 0; tc < Q; ++tc) {
+        int n, rounds;
+        scanf("%d %d", &n, &rounds);
 
         uint32_t state[5];
-        for (int stateI = 0; stateI < 5; ++stateI) scanf("%x", &state[stateI]);
+        for (int i = 0; i < 5; ++i) scanf("%x", &state[i]);
 
-        for (int i = 0; i < arrSize; ++i) {
-            scanf("%d", &arr[i]->value);
-            arr[i]->key = 0;
+        uint64_t a[MAX_ELEMENTS];
+        for (int i = 0; i < n; ++i) {
+            uint32_t v;
+            scanf("%d", &v);
+            a[i] = v;
         }
-
-        for (int round = 0; round < rounds; ++round) {
-            for (int i = 0; i < arrSize; ++i) arr[i]->key = xorwow(state) & 0x3fffffff;
-            sortArrayByKeys(arr, arrSize);
+        if (n > 1) {
+            int padded = 1;
+            while (padded < n) padded <<= 1;
+            for (int r = 0; r < rounds; ++r) {
+                for (int i = 0; i < n; ++i) {
+                    uint64_t key = xorwow(state) & UINT32_C(0x3fffffff);
+                    a[i] = (key << 32) | (uint32_t)a[i];
+                }
+                if (padded >= 4) {
+                    for (int i = n; i < padded; ++i) a[i] = INT64_MAX;
+                    avx2_bitonic_sort(a, padded);
+                }
+            }
         }
-
-        for (int i = 0; i < arrSize; ++i) printf("%d ", arr[i]->value);
+        for (int i = 0; i < n; ++i) printf("%d ", (uint32_t)a[i]);
         printf("\n");
     }
-
     return 0;
 }

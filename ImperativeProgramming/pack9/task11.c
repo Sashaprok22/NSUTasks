@@ -1,18 +1,22 @@
 #include <stdio.h>
 #include <inttypes.h>
 #include <stdlib.h>
+#include <time.h>
 
 #define MAX_ELEMENTS 1000000
-#define THRESHOLD 64
+#define THRESHOLD 48
+#define MAX_BLOCK_BITS 18
+#define MAX_BLOCKS_COUNT (1 << MAX_BLOCK_BITS)
 
-typedef struct Element_s {
+typedef struct __attribute__((packed)) Element_s {
     uint64_t key;
     uint32_t value;
 } Element;
 
 Element elements[MAX_ELEMENTS];
 Element output[MAX_ELEMENTS];
-uint32_t positions[MAX_ELEMENTS];
+uint32_t positions[MAX_BLOCKS_COUNT];
+uint64_t state[2];
 
 uint64_t xorshift128plus(uint64_t state[2]) {
     uint64_t x = state[0];
@@ -23,8 +27,12 @@ uint64_t xorshift128plus(uint64_t state[2]) {
     return state[1] + y;
 }
 
-void insertSortArrayByKeys(Element *arr, int size) {
+void insertSortArrayByKeys(Element *arr, int size, int bGen) {
+    if (size <= 1) return;
+
+    if (bGen) arr[0].key = xorshift128plus(state) & 0x3fffffffffffffffLL;
     for (int i = 1; i < size; ++i) {
+        if (bGen) arr[i].key = xorshift128plus(state) & 0x3fffffffffffffffLL;
         Element temp = arr[i];
         int j = i;
 
@@ -47,14 +55,19 @@ int compareElements(const void *a, const void *b) {
 }
 
 void sortArrayByKeys(Element *from, Element *to, int size) {
-    int blockBits = 16;
+    int blockBits = 8;
+
+    while (blockBits < MAX_BLOCK_BITS && (1 << blockBits) < size) ++blockBits;
+
     int blocksCount = 1 << blockBits;
     int shift = 62 - blockBits;
+
     for (int i = 0; i < blocksCount; ++i) positions[i] = 0;
 
     for (int i = 0; i < size; ++i) {
-        int block = from[i].key >> shift;
-        ++positions[block];
+        uint64_t key = xorshift128plus(state) & 0x3fffffffffffffffLL;
+        from[i].key = key;
+        ++positions[key >> shift];
     }
 
     int start = 0;
@@ -77,8 +90,10 @@ void sortArrayByKeys(Element *from, Element *to, int size) {
         int end = positions[i];
         int len = end - begin;
 
-        if (len <= THRESHOLD) insertSortArrayByKeys(to + begin, len);
-        else qsort(to + begin, len, sizeof(Element), compareElements);
+        if (len > 1) {
+            if (len <= THRESHOLD) insertSortArrayByKeys(to + begin, len, 0);
+            else qsort(to + begin, len, sizeof(Element), compareElements);
+        }
             
         begin = end;
     }
@@ -86,6 +101,7 @@ void sortArrayByKeys(Element *from, Element *to, int size) {
 
 int main()
 {
+     clock_t start = clock();
     freopen("input.txt", "r", stdin);
     freopen("output.txt", "w", stdout);
 
@@ -96,9 +112,7 @@ int main()
         int arrSize, rounds;
         scanf("%d %d", &arrSize, &rounds);
 
-        uint64_t state[2];
-        for (int stateI = 0; stateI < 2; ++stateI)
-            scanf("%16" SCNx64, &state[stateI]);
+        for (int stateI = 0; stateI < 2; ++stateI) scanf("%16" SCNx64, &state[stateI]);
 
         Element *current = elements;
         Element *buffer = output;
@@ -106,21 +120,25 @@ int main()
         for (int i = 0; i < arrSize; ++i) current[i].value = i;
 
         for (int round = 0; round < rounds; ++round) {
-            for (int i = 0; i < arrSize; ++i) current[i].key = xorshift128plus(state) & 0x3fffffffffffffffLL;
-            if (arrSize <= THRESHOLD) insertSortArrayByKeys(current, arrSize);
-            else {
-                sortArrayByKeys(current, buffer, arrSize);
+            for (int i = 0; i < arrSize; ++i) elements[i].key = xorshift128plus(state) & 0x3fffffffffffffffLL;
+            // if (arrSize <= THRESHOLD) insertSortArrayByKeys(current, arrSize, 1);
+            // else {
+            //     sortArrayByKeys(current, buffer, arrSize);
 
-                Element *temp = current;
-                current = buffer;
-                buffer = temp;
-            }
+            //     Element *temp = current;
+            //     current = buffer;
+            //     buffer = temp;
+            // }
         }
 
         uint64_t hash = 5381;
         for (int i = 0; i < arrSize; i++) hash = hash * (uint64_t)31 + (uint64_t)current[i].value;
         printf("%016" PRIx64 "\n", hash);
     }
+
+    clock_t end = clock();
+    double cpu_time = (double)(end - start) / CLOCKS_PER_SEC;
+    printf("CPU время: %.6f сек\n", cpu_time);
 
     return 0;
 }
