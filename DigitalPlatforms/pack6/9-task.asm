@@ -3,6 +3,8 @@
 
 	ldi r0, s
 	ldi r1, res
+	st r1, r0
+	inc r1
 	
 	while
 		ld r0, r2

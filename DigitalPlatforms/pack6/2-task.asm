@@ -18,7 +18,7 @@ ldi r3, 0
 
 while
 	cmp r0, r1
-stays ge
+stays hs
 	move r1, r3
 	sub r0, r3
 	move r3, r0
@@ -47,7 +47,7 @@ st r1, r0
 # ---------------------------------------------------------------------
 
 INPUTS>
-x:      dc 22   # replace these with your choice
+x:      dc 250   # replace these with your choice
 y:      dc 6    # of unsigned numbers for testing
 ENDINPUTS>
 
