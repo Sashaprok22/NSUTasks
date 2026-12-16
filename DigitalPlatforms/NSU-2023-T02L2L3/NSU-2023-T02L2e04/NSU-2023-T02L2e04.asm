@@ -22,20 +22,40 @@ shl r2
 xor r0, r2
 
 and r1, r2
-ldi r3, 0b00001000
+ldi r3, 0b00010000
 and r3, r2
 
+ldi r3, ans
 if
 	tst r2
 is z
-	ldi r3, ans
 	st r3, r0
 else
-	ldi r3, ans
-	shr r2
-	shr r2
-	shr r2
-	st r3, r2
+	ldi r1, 0b01000000
+	and r0, r1
+	if
+		tst r1
+	is z
+		ldi r1, 0b01000000
+		or r1, r0
+	else
+		ldi r1, 0b10111111
+		and r1, r0
+	fi
+	
+	ldi r1, 0b00000100
+	and r0, r1
+	if
+		tst r1
+	is z
+		ldi r1, 0b00000100
+		or r1, r0
+	else
+		ldi r1, 0b11111011
+		and r1, r0
+	fi
+	
+	st r3, r0
 fi
 
 
@@ -55,7 +75,7 @@ fi
 # ---------------------------------------------------------------------
 
 INPUTS>
-x:    dc 0b00100010
+x:    dc 0b11111111
 ENDINPUTS>
 
 ans:  ds 1     # one byte reserved for the result

@@ -7,36 +7,27 @@ asect  0x00
 # Do not include a halt instruction: that has been done already (below)
 # ---------------------------------------------------------------------
 
+jsr load_nums
 if
-	ldi r0, a+1
-	ld r0, r0
-	
-	ldi r1, b+1
-	ld r1, r1
-	cmp r0, r1
+	cmp r1, r3
 is eq
 	if
-		ldi r0, a
-		ld r0, r0
-		
-		ldi r1, b
-		ld r1, r1
-		cmp r0, r1
-	is lt
+		cmp r0, r2
+	is lo
 		jsr plus
 	else
 		jsr minus
 	fi
 else
 	if
-	is lt
+	is lo
 		jsr plus
 	else
 		jsr minus
 	fi
 fi
 
-
+jsr save
 
 # =================================
 # LEAVE THIS PART OF THE FILE ALONE
@@ -52,50 +43,45 @@ fi
 # (different bit-strings placed at address x)
 # ---------------------------------------------------------------------
 
-plus:
+load_nums:
 	ldi r0, a
 	ld r0, r0
 	
-	ldi r1, b
+	ldi r1, a+1
 	ld r1, r1
 	
-	ldi r2, a+1
+	ldi r2, b
 	ld r2, r2
 	
 	ldi r3, b+1
 	ld r3, r3
-	
-	add r1, r0
-	addc r3, r2
-	
+	rts
+
+save:
 	ldi r2, ans
 	st r2, r0
 	ldi r2, ans+1
 	st r2, r1
+
+plus:
+	add r2, r0
+	addc r3, r1
+	
 	rts
 	
 minus:
-	push r2
-	push r3
-	
 	not r3
 	sub r0, r2
 	addc r1, r3
 	
 	move r2, r0
 	move r3, r1
-	
-	pop r3
-	pop r2
-	ldi r2, ans
-	st r2, r0
-	ldi r2, ans+1
-	st r2, r1
+		
 	rts
 
 INPUTS>
-a:    dc  0x23,0xa8   # replace two bytes by your choice of bit-srings for testing
-b:    dc  0xf3,0x07   # replace two bytes by your choice of bit-srings for testing
+a:    dc  0xf1,0x08   # replace two bytes by your choice of bit-srings for testing
+b:    dc  0xfc,0x38   # replace two bytes by your choice of bit-srings for testing
 
 ENDINPUTS>
 
