@@ -9,6 +9,7 @@ asect  0x00
 
 ldi r0, x
 ld r0, r0
+push r0
 
 ldi r1, 4
 ldi r3, 1
@@ -30,8 +31,13 @@ stays nz
 	dec r1
 wend
 
-ldi r0, ans
-st r0, r3
+if
+	tst r3
+is nz
+	ldi r1, ans
+	pop r0
+	st r1, r0
+fi
 
 
 # =================================
